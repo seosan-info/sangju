@@ -40,6 +40,18 @@ def slug_id(i: int) -> str:
     return f"g{i}"
 
 
+def josa_eul(word: str) -> str:
+    """받침 유무에 맞는 목적격 조사를 붙인다 — '상주를', '안동을'."""
+    w = "" if word is None else str(word).rstrip()
+    if not w:
+        return "를"
+    ch = w[-1]
+    o = ord(ch)
+    if 0xAC00 <= o <= 0xD7A3:
+        return "을" if (o - 0xAC00) % 28 else "를"
+    return "를"
+
+
 # ────────────────────────────────────────────────────────── 동·읍·면 추출
 # 주소(도로명)·지번에서 동·읍·면을 뽑아 /guide/dong/{slug}/ 페이지를 만든다.
 _RO_CHO = ["g", "kk", "n", "d", "tt", "r", "m", "b", "pp", "s", "ss", "", "j", "jj",
@@ -995,7 +1007,7 @@ def build_places_page(site: Site, tabs: list, key: str):
             desc = (f"{site.label} 대형마트 휴무일·동네 마트·편의점·생활용품점 {fmt(len(items))}곳의 이름·주소·전화·영업시간을 정리했습니다. "
                     f"편의점 {fmt(len([p for p in items if p.get('g')=='mart_cvs']))}곳, 대형마트 {fmt(len([p for p in items if p.get('g')=='mart_big']))}곳을 포함합니다.")
             h1 = f"{site.label} 마트·편의점 전체 목록 ({fmt(len(items))}곳)"
-            lead = f"{site.label} 안 대형마트·동네마트·편의점·생활용품점 {fmt(len(items))}곳입니다. 영업시간과 전화번호를 함께 적었습니다."
+            lead = f"{site.label} 내 대형마트·동네마트·편의점·생활용품점 {fmt(len(items))}곳입니다. 영업시간과 전화번호를 함께 적었습니다."
         else:
             desc = (f"{site.label} 헬스장·PT·요가·필라테스·골프·태권도·공공체육시설 {fmt(len(items))}곳의 이름·주소·전화·운영시간을 정리했습니다.")
             h1 = f"{site.label} 운동·체육 시설 전체 목록 ({fmt(len(items))}곳)"
@@ -1053,7 +1065,7 @@ def build_trip_page(site: Site, tabs: list):
     desc = (f"{site.label} 아이랑 갈 만한 곳 {fmt(len(items))}곳 — 기준점에서 차로 3시간 안. "
             f"1시간 이내 {fmt(len([k for k in items if k.get('band')=='1h']))}곳, 1~2시간 {fmt(len([k for k in items if k.get('band')=='2h']))}곳, 2~3시간 {fmt(len([k for k in items if k.get('band')=='3h']))}곳을 권역별로 정리했습니다.")
     h1 = f"{site.label}에서 차로 3시간 안 아이 나들이 {fmt(len(items))}곳"
-    lead = f"{site.label}을 기준으로 차로 1시간·2시간·3시간 안에 닿는 아이 나들이 장소 {fmt(len(items))}곳입니다. 요금과 운영시간, 실내·야외 여부를 함께 적었습니다."
+    lead = f"{site.label}{josa_eul(site.label)} 기준으로 차로 1시간·2시간·3시간 안에 닿는 아이 나들이 장소 {fmt(len(items))}곳입니다. 요금과 운영시간, 실내·야외 여부를 함께 적었습니다."
     body = []
     for band, blabel in BAND_LABEL.items():
         arr = [k for k in items if k.get("band") == band]
@@ -1351,7 +1363,7 @@ def build_dong_index(site: Site):
     desc = (f"{site.label} {n}개 동·읍·면의 병원·약국·마트·편의점·놀이터·키즈카페·아이 나들이와 주변 버스 정류장을 "
             f"동네별로 나눠 정리했습니다. 사는 동네 이름을 누르면 이름·주소·전화·영업시간을 한 번에 볼 수 있습니다.")
     h1 = f"{site.label} 동·읍·면별 생활정보 ({fmt(n)}개 동네)"
-    lead = (f"{site.label}을 동·읍·면 단위로 나눠, 그 동네에 있는 병의원·약국·마트·편의점·운동시설·놀이터·키즈카페와 "
+    lead = (f"{site.label}{josa_eul(site.label)} 동·읍·면 단위로 나눠, 그 동네에 있는 병의원·약국·마트·편의점·운동시설·놀이터·키즈카페와 "
             f"아이 나들이를 모았습니다. 수록 장소 {fmt(tot)}곳.")
     body = ['<h2>동·읍·면 목록</h2>',
             '<p class="note">수록이 많은 동네부터 적었습니다. 동네 이름을 누르면 그 동네 전체 목록으로 갑니다.</p>']
@@ -1791,8 +1803,11 @@ def _routes_sections(bus, routes_json=None):
                     first, last = r.get("first"), r.get("last")
                     if first and last and first != last:
                         span = f'<span class="nw">{esc(first)}~{esc(last)}</span>'
+                    elif first or last:
+                        span = f'<span class="nw">{esc(first or last)}</span>'
                     else:
-                        span = f'<span class="nw">{esc(first or last or "")}</span>'
+                        # 원자료(TAGO)에 출발 시각이 없는 노선 — 빈 칸 대신 표시를 남긴다
+                        span = '<span class="nw">—</span>'
                     rows.append([no_cell, esc(dir_txt), span])
                 else:
                     n = stop_cnt.get(str(r.get("no") or ""))
@@ -1801,7 +1816,8 @@ def _routes_sections(bus, routes_json=None):
             kinds = {r.get("tp") for r in lst if r.get("tp")}
             if has_times:
                 head = ["노선", "운행 방면", "운행 시각"]
-                note = "첫차·막차는 기점 출발 기준입니다. 출발 시각은 교통 상황에 따라 달라질 수 있습니다."
+                note = ("첫차·막차는 기점 출발 기준입니다. 출발 시각은 교통 상황에 따라 달라질 수 있습니다. "
+                        "‘—’는 공개 자료에 출발 시각이 없는 노선입니다.")
             else:
                 head = ["노선", "운행 방면", "정류장 수"]
                 note = ("첫차·막차 시각은 공개 자료에 없어 싣지 않았습니다. 정류장 수는 그 노선이 지나는 정류장을 모두 센 값"
